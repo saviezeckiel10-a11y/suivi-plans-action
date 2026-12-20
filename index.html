@@ -100,7 +100,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
  <div class="sidebar-actions hidden" id="managementActions">
   <button onclick="openActivity()">＋ Ajouter activité</button>
   <button class="secondary" onclick="exportBackup()">⬇ Sauvegarder</button>
-  <button class="secondary" onclick="document.getElementById('restoreFile').click()">↥ Restaurer</button>
+  <button class="secondary" onclick="askEdit().then(ok=>{if(ok)document.getElementById('restoreFile').click()})">↥ Restaurer</button>
   <button class="secondary" onclick="window.print()">▤ Imprimer / PDF</button>
   <button class="secondary" onclick="openDeptManager()">🏢 Départements</button>
   <input id="restoreFile" type="file" accept=".json,application/json" class="hidden" onchange="restoreBackup(event)">
@@ -310,7 +310,7 @@ window.addEventListener('hashchange',onHash);
 
 /* ===== Dialogues intégrés ===== */
 function notify(msg){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';document.body.appendChild(t)}t.textContent=msg;t.className='show';clearTimeout(notify.t);notify.t=setTimeout(()=>{t.className=''},3800)}
-function askDialog(msg,def,mode){return new Promise(res=>{const o=document.createElement('div');o.className='dlg-back';const b=document.createElement('div');b.className='dlg';const p=document.createElement('p');p.textContent=msg;b.appendChild(p);let f=null;if(mode){f=document.createElement(mode==='area'?'textarea':'input');f.value=def||'';if(mode==='area')f.rows=5;b.appendChild(f)}const r=document.createElement('div');r.className='dlg-row';const no=document.createElement('button');no.className='secondary';no.textContent='Annuler';const ok=document.createElement('button');ok.textContent='OK';r.append(no,ok);b.appendChild(r);o.appendChild(b);document.body.appendChild(o);const done=v=>{o.remove();res(v)};no.onclick=()=>done(mode?null:false);ok.onclick=()=>done(mode?f.value:true);if(f)f.focus()})}
+function askDialog(msg,def,mode){return new Promise(res=>{const o=document.createElement('div');o.className='dlg-back';const b=document.createElement('div');b.className='dlg';const p=document.createElement('p');p.textContent=msg;b.appendChild(p);let f=null;if(mode){f=document.createElement(mode==='area'?'textarea':'input');f.value=def||'';if(mode==='area')f.rows=5;if(mode==='pass')f.type='password';b.appendChild(f)}const r=document.createElement('div');r.className='dlg-row';const no=document.createElement('button');no.className='secondary';no.textContent='Annuler';const ok=document.createElement('button');ok.textContent='OK';r.append(no,ok);b.appendChild(r);o.appendChild(b);document.body.appendChild(o);const done=v=>{o.remove();res(v)};no.onclick=()=>done(mode?null:false);ok.onclick=()=>done(mode?f.value:true);if(f&&mode!=='area')f.onkeydown=e=>{if(e.key==='Enter')ok.click()};if(f)f.focus()})}
 const askConfirm=m=>askDialog(m);
 const askPrompt=(m,d,area)=>askDialog(m,d,area?'area':'line');
 
@@ -319,10 +319,10 @@ const S={db:null,ready:{},last:{},timer:null};
 const st=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((r,x)=>(r[x]=v[x],r),{}):v);
 const clean=o=>JSON.parse(JSON.stringify(o));
 const sid=s=>String(s).replace(/[^A-Za-z0-9]/g,c=>'_'+c.charCodeAt(0).toString(16)+'_');
-function setStatus(t,c){let e=document.getElementById('syncStatus');if(!e){e=document.createElement('div');e.id='syncStatus';document.body.appendChild(e)}e.textContent=t;e.className=c||''}
+function setSync(t,c){let e=document.getElementById('syncStatus');if(!e){e=document.createElement('div');e.id='syncStatus';document.body.appendChild(e)}e.textContent=t;e.className=c||''}
 function localMaps(){const a={},n={},p={};activities.forEach(x=>{a[sid(x.id)]=clean(x)});announcements.forEach(x=>{n[sid(x.id)]=clean(x)});Object.keys(programData).forEach(m=>{p[sid(m)]={m,json:st(programData[m])}});return{activities:a,announcements:n,program:p,config:{depts:{json:st({depts,deptStyles,archivedDepts})}}}}
-function cloudPush(){if(!S.db)return;clearTimeout(S.timer);S.timer=setTimeout(flush,150)}
-function pushFail(){setStatus('⚠️ Modification non enregistrée','bad');notify('Modification non enregistrée sur le serveur. Vérifiez que vous avez le droit de modifier.')}
+function cloudPush(){if(!S.db)return;if(!editOn){askEdit().then(ok=>{if(ok){flush()}else{notify('Modification annulée : code requis.');setTimeout(()=>location.reload(),1200)}});return}clearTimeout(S.timer);S.timer=setTimeout(flush,150)}
+function pushFail(){setSync('⚠️ Modification non enregistrée','bad');notify('Modification non enregistrée sur le serveur. Vérifiez que vous avez le droit de modifier.')}
 function flush(){S.timer=null;if(!S.db)return;const m=localMaps();Object.keys(m).forEach(col=>{if(!S.ready[col])return;const last=S.last[col]||(S.last[col]={});Object.keys(m[col]).forEach(id=>{const j=st(m[col][id]);if(last[id]!==j){last[id]=j;S.db.collection(col).doc(id).set(m[col][id]).catch(pushFail)}});Object.keys(last).forEach(id=>{if(!(id in m[col])){delete last[id];S.db.collection(col).doc(id).delete().catch(pushFail)}})})}
 function mergeList(local,docs){const seen={},out=[];local.forEach(x=>{const k=sid(x.id);if(docs[k]){out.push(docs[k]);seen[k]=1}});Object.keys(docs).forEach(k=>{if(!seen[k])out.push(docs[k])});return out}
 const applyRemote={
@@ -336,10 +336,10 @@ function onRemote(col,snap){
  if(snap.metadata.fromCache&&!S.ready[col])return;
  const docs={},js={};snap.docs.forEach(d=>{const v=clean(d.data());docs[d.id]=v;js[d.id]=st(v)});
  const first=!S.ready[col];S.ready[col]=true;
- if(first&&snap.empty){S.last[col]={};flush();setStatus('🟢 Données partagées','ok');return}
+ if(first&&snap.empty){S.last[col]={};flush();setSync('🟢 Données partagées','ok');return}
  const prev=S.last[col]||{},a=Object.keys(js),b=Object.keys(prev);
  const changed=first||a.length!==b.length||a.some(k=>prev[k]!==js[k]);
- setStatus('🟢 Données partagées','ok');
+ setSync('🟢 Données partagées','ok');
  if(!changed)return;
  S.last[col]=js;applyRemote[col](docs);
  if(col==='config'||col==='activities'){try{localStorage.setItem('ourbouga_activities',JSON.stringify(activities))}catch(e){}}
@@ -347,14 +347,14 @@ function onRemote(col,snap){
 }
 const FB_CONFIG={apiKey:"AIzaSyAMNR4f9JnOCp-lA7Qh7gi8IrtMHqJaUJI",authDomain:"suivi-plans-action-ourbouga.firebaseapp.com",projectId:"suivi-plans-action-ourbouga",storageBucket:"suivi-plans-action-ourbouga.firebasestorage.app",messagingSenderId:"428803599799",appId:"1:428803599799:web:29b37fc43914ff57c10c32"};
 async function connect(){
- try{firebase.initializeApp(FB_CONFIG);S.db=firebase.firestore()}catch(e){setStatus('📴 Mode local : données non partagées','warn');return}
- setStatus('⏳ Connexion aux données partagées…','');
+ try{firebase.initializeApp(FB_CONFIG);S.db=firebase.firestore()}catch(e){setSync('📴 Mode local : données non partagées','warn');return}
+ setSync('⏳ Connexion aux données partagées…','');
  try{
   const meta=await S.db.collection('config').doc('meta').get({source:'server'});
   if(!meta.exists){const m=localMaps(),batch=S.db.batch();Object.keys(m).forEach(col=>Object.keys(m[col]).forEach(id=>batch.set(S.db.collection(col).doc(id),m[col][id])));batch.set(S.db.collection('config').doc('meta'),{seeded:true});await batch.commit()}
- }catch(e){setStatus('⚠️ Connexion difficile…','warn')}
- ['activities','announcements','program','config'].forEach(col=>S.db.collection(col).onSnapshot(s=>onRemote(col,s),()=>setStatus('⚠️ Synchronisation interrompue','bad')));
- setTimeout(()=>{if(!S.ready.activities)setStatus('⏳ Connexion lente…','warn')},10000);
+ }catch(e){setSync('⚠️ Connexion difficile…','warn')}
+ ['activities','announcements','program','config'].forEach(col=>S.db.collection(col).onSnapshot(s=>onRemote(col,s),()=>setSync('⚠️ Synchronisation interrompue','bad')));
+ setTimeout(()=>{if(!S.ready.activities)setSync('⏳ Connexion lente…','warn')},10000);
 }
 function exportBackup(){const data=JSON.stringify({application:'Suivi plans action Ourbouga',version:4,activities,programData,depts,deptStyles,archivedDepts,announcements},null,2),u=URL.createObjectURL(new Blob([data],{type:'application/json'})),l=document.createElement('a');l.href=u;l.download='Sauvegarde_Ourbouga_2027.json';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);notify('Sauvegarde téléchargée.')}
 
@@ -367,5 +367,17 @@ closeDepartment=function(){_closeDept();if(!navLock&&navCur!=='departments'){nav
 function goBack(){const md=document.getElementById('modal'),dm=document.getElementById('deptModal'),ws=document.getElementById('deptWorkspace');if(md&&!md.classList.contains('hidden')){closeModal();return}if(dm&&!dm.classList.contains('hidden')){closeDeptManager();return}if(ws&&!ws.classList.contains('hidden')){closeDepartment();return}showView('dashboard',document.querySelector('[data-view="dashboard"]'))}
 const nb=document.createElement('button');nb.id='navBack';nb.textContent='← Retour';nb.style.cssText='position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:70;display:none;box-shadow:0 4px 14px #0004;border-radius:22px;padding:11px 18px';nb.onclick=goBack;document.body.appendChild(nb);
 setInterval(()=>{const d=document.getElementById('dashboard'),ws=document.getElementById('deptWorkspace');nb.style.display=((d&&d.classList.contains('hidden'))||(ws&&!ws.classList.contains('hidden')))?'':'none'},300);
-init();connect();
+
+/* ===== Code d'accès pour modifier ===== */
+const EDIT_HASH='2f05848eafc79d1647d93868bdabb2cbfc5cc01bc541a50c82c88a8fcb35dbfa',EDIT_KEY='ourbouga_edit_ok';
+let editOn=false,editAsk=null;
+try{editOn=localStorage.getItem(EDIT_KEY)===EDIT_HASH}catch(e){}
+const normCode=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,'');
+async function sha256(s){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('')}
+function updLock(){let b=document.getElementById('lockBtn');if(!b){b=document.createElement('button');b.id='lockBtn';b.style.cssText='position:fixed;left:10px;bottom:calc(46px + env(safe-area-inset-bottom,0px));z-index:60;background:#fff;color:#142b48;border:1px solid var(--line);border-radius:20px;padding:5px 11px;font-size:11px;font-weight:700;box-shadow:0 2px 8px #0002;cursor:pointer';b.onclick=()=>{if(editOn){editOn=false;try{localStorage.removeItem(EDIT_KEY)}catch(e){}updLock();notify('Modification verrouillée.')}else askEdit()};document.body.appendChild(b)}b.textContent=editOn?'🔓 Modification activée · Verrouiller':'🔒 Lecture seule · Déverrouiller'}
+function askEdit(){if(editOn)return Promise.resolve(true);if(editAsk)return editAsk;editAsk=(async()=>{try{const c=await askDialog('Entrez le code d’accès pour modifier :','','pass');if(c===null||c==='')return false;let x='';try{x=await sha256('ourbouga2027:'+normCode(c))}catch(e){notify('Vérification impossible sur ce navigateur.');return false}if(x===EDIT_HASH){editOn=true;try{localStorage.setItem(EDIT_KEY,EDIT_HASH)}catch(e){}updLock();notify('Modification activée.');return true}notify('Code incorrect.');return false}finally{editAsk=null}})();return editAsk}
+['openActivity','editActivity','saveActivity','deleteActivity','openAnnouncementForm','editAnnouncement','deleteAnnouncement','openDeptManager','addDepartment','renameDepartment','archiveDepartment','restoreDepartment','customizeDepartment','openActivityForDept','addProgramRow','removeProgramRow','saveProgram','restoreBackup','setStatus'].forEach(n=>{const f=window[n];if(typeof f!=='function')return;window[n]=async function(...a){if(a[0]&&typeof a[0].preventDefault==='function')a[0].preventDefault();if(!await askEdit()){if(n==='setStatus'||n==='saveProgram')renderAll();return}return f.apply(this,a)}});
+document.addEventListener('focusin',e=>{if(!editOn&&e.target&&e.target.closest&&e.target.closest('#programBody')&&/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.target.blur();askEdit()}});
+
+init();connect();updLock();
 </script></body></html>

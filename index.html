@@ -117,7 +117,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
  <button data-view="announcements" onclick="showView('announcements',this)">📢 Annonces</button>
 </div>
 <section id="dashboard"><div id="execDash"></div>
- <div class="panel"><h2>Vue d'ensemble des départements</h2><div class="dept-grid" id="deptCards"></div></div>
+ <div class="hidden"><div class="dept-grid" id="deptCards"></div></div>
  <div class="panel"><h2>🚨 Alertes de retard</h2><div id="overdueAlerts"></div></div>
   <div class="panel"><h2>Prochaines activités</h2><p class="muted">Les activités datées sont automatiquement classées selon leur échéance.</p><div id="upcoming"></div></div>
 </section>
@@ -332,7 +332,7 @@ const S={db:null,ready:{},last:{},timer:null};
 const st=o=>JSON.stringify(o,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((r,x)=>(r[x]=v[x],r),{}):v);
 const clean=o=>JSON.parse(JSON.stringify(o));
 const sid=s=>String(s).replace(/[^A-Za-z0-9]/g,c=>'_'+c.charCodeAt(0).toString(16)+'_');
-function setSync(t,c){let e=document.getElementById('syncStatus');if(!e){e=document.createElement('div');e.id='syncStatus';e.onclick=()=>reconnect();e.style.cursor='pointer';e.style.maxWidth='calc(100vw - 20px)';document.body.appendChild(e)}e.textContent=t+' · v6';e.className=c||''}
+function setSync(t,c){let e=document.getElementById('syncStatus');if(!e){e=document.createElement('div');e.id='syncStatus';e.onclick=()=>reconnect();e.style.cursor='pointer';e.style.maxWidth='calc(100vw - 20px)';document.body.appendChild(e)}e.textContent=t+' · v7';e.className=c||''}
 function localMaps(){const a={},n={},p={};activities.forEach(x=>{a[sid(x.id)]=clean(x)});announcements.forEach(x=>{n[sid(x.id)]=clean(x)});Object.keys(programData).forEach(m=>{p[sid(m)]={m,json:st(programData[m])}});return{activities:a,announcements:n,program:p,config:{depts:{json:st({depts,deptStyles,archivedDepts})}}}}
 function cloudPush(){if(!S.db)return;if(!editOn){askEdit().then(ok=>{if(ok){flush()}else{notify('Modification annulée : code requis.');setTimeout(()=>location.reload(),1200)}});return}clearTimeout(S.timer);S.timer=setTimeout(flush,150)}
 function pushFail(){setSync('⚠️ Modification non enregistrée','bad');notify('Modification non enregistrée sur le serveur. Vérifiez que vous avez le droit de modifier.')}
